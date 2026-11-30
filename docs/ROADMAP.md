@@ -1,8 +1,15 @@
 # Roadmap
 
-Status: planning; no gameplay features implemented.
+Execution status is tracked in GitHub issues; this document describes direction.
 
-## Foundation
+## Phase 0 — Validate single-pawn gameplay (current priority)
+
+- [#16](https://github.com/wrightc214/Rimfolk/issues/16): disposable standalone control restriction prototype, installable build and technical verification.
+- [#17](https://github.com/wrightc214/Rimfolk/issues/17): exploratory playtest in an established vanilla-managed settlement; record proceed/iterate/stop decision.
+
+Defer substantial Observer and Core development until this gate passes. Existing Observer work is retained. Vanilla autonomy shortcomings are findings, not Phase 0 failures by themselves.
+
+## Foundation (after Phase 0)
 - [ ] C# mod skeleton, build and packaging
 - [ ] Audit existing RimWorld telemetry, profiling, screenshot and test tools (licenses, APIs, 1.7 compatibility)
 - [ ] Independently loadable Rimfolk Observer mod, with optional Rimfolk diagnostics integration
@@ -38,4 +45,4 @@ Use GitHub issues and PRs for implementation; record design changes in DECISIONS
 - [ ] Later: Social evidence, beliefs, rumors, reputation and progressive discovery; Traits-defined dispositions and conditional effects; Property, Economy and Life as justified.
 - [ ] Test module combinations and graceful degradation; keep Plot Armor development outside this roadmap, with optional integration only if justified.
 
-The development sequence is Observer → Core → Autonomy → Governance. Subsequent modules and interfaces remain provisional. A complete Rimfolk mod preset is not a separate mandatory Experience mod.
+The production development sequence after Phase 0 is Observer → Core → Autonomy → Governance. Subsequent modules and interfaces remain provisional. A complete Rimfolk mod preset is not a separate mandatory Experience mod.
