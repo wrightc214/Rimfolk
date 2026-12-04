@@ -7,3 +7,5 @@ Development begins with a disposable single-pawn control prototype and explorato
 Requires Biotech, Ideology and Royalty. No official Combat Extended support. See docs for design, roadmap, decisions and Observer diagnostics.
 
 GitHub is the source of truth. Use scoped issues, feature branches and pull requests. Critically evaluate design decisions rather than automatically agreeing.
+
+See [review, merge and release policy](docs/REVIEW.md) for independent validation and RimSort-based test delivery.
