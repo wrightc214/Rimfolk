@@ -138,15 +138,27 @@ internal static class ControlPatches
     private static class ContextOrders
     {
         private static bool Prefix(List<Pawn> selectedPawns, Vector3 clickPos, ref FloatMenuContext context,
-            ref List<FloatMenuOption> __result)
+            ref List<FloatMenuOption> __result, out Pawn __state)
         {
-            if (!PlayerCharacter.Restricted ||
-                (SoloPCSelected() && selectedPawns.Count == 1 && CanControl(selectedPawns[0])))
+            __state = manualWorkPawn;
+            manualWorkPawn = null;
+            if (!PlayerCharacter.Restricted)
                 return true;
+
+            if (SoloPCSelected() && selectedPawns.Count == 1 && CanControl(selectedPawns[0]))
+            {
+                manualWorkPawn = selectedPawns[0];
+                return true;
+            }
 
             context = new FloatMenuContext(new List<Pawn>(), clickPos, Find.CurrentMap);
             __result = new List<FloatMenuOption>();
             return false;
+        }
+
+        private static void Finalizer(Pawn __state)
+        {
+            manualWorkPawn = __state;
         }
     }
 
@@ -176,25 +188,18 @@ internal static class ControlPatches
         }
     }
 
-    // This applies while vanilla is evaluating one prioritized-work option.
-    // The pawn's actual priorities and cached autonomous work givers are untouched.
+    // This temporary view applies only while building the selected PC's map order menu.
     [ThreadStatic]
-    private static (Pawn pawn, WorkTypeDef workType) manualWork;
+    private static Pawn manualWorkPawn;
 
-    [HarmonyPatch(typeof(FloatMenuOptionProvider_WorkGivers), "GetWorkGiverOption")]
-    private static class ManualWorkOption
+    [HarmonyPatch(typeof(Pawn_WorkSettings), nameof(Pawn_WorkSettings.GetPriority))]
+    private static class ManualWorkPriority
     {
-        private static void Prefix(Pawn pawn, WorkGiverDef workGiver, out (Pawn, WorkTypeDef) __state)
+        private static void Postfix(Pawn ___pawn, WorkTypeDef w, ref int __result)
         {
-            __state = manualWork;
-            manualWork = PlayerCharacter.Restricted && SoloPCSelected() && CanControl(pawn)
-                ? (pawn, workGiver.workType)
-                : default;
-        }
-
-        private static void Finalizer((Pawn, WorkTypeDef) __state)
-        {
-            manualWork = __state;
+            if (__result == 0 && manualWorkPawn != null && ___pawn == manualWorkPawn &&
+                w != null && !___pawn.WorkTypeIsDisabled(w))
+                __result = 3;
         }
     }
 
@@ -203,8 +208,23 @@ internal static class ControlPatches
     {
         private static void Postfix(Pawn ___pawn, WorkTypeDef w, ref bool __result)
         {
-            if (!__result && ___pawn == manualWork.pawn && w != null && w == manualWork.workType)
+            if (!__result && manualWorkPawn != null && ___pawn == manualWorkPawn && w != null)
                 __result = !___pawn.WorkTypeIsDisabled(w);
+        }
+    }
+
+    [HarmonyPatch(typeof(Pawn_WorkSettings), "CacheWorkGiversInOrder")]
+    private static class AutonomousWorkCache
+    {
+        private static void Prefix(out Pawn __state)
+        {
+            __state = manualWorkPawn;
+            manualWorkPawn = null;
+        }
+
+        private static void Finalizer(Pawn __state)
+        {
+            manualWorkPawn = __state;
         }
     }
 
