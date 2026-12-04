@@ -176,6 +176,38 @@ internal static class ControlPatches
         }
     }
 
+    // This applies while vanilla is evaluating one prioritized-work option.
+    // The pawn's actual priorities and cached autonomous work givers are untouched.
+    [ThreadStatic]
+    private static (Pawn pawn, WorkTypeDef workType) manualWork;
+
+    [HarmonyPatch(typeof(FloatMenuOptionProvider_WorkGivers), "GetWorkGiverOption")]
+    private static class ManualWorkOption
+    {
+        private static void Prefix(Pawn pawn, WorkGiverDef workGiver, out (Pawn, WorkTypeDef) __state)
+        {
+            __state = manualWork;
+            manualWork = PlayerCharacter.Restricted && SoloPCSelected() && CanControl(pawn)
+                ? (pawn, workGiver.workType)
+                : default;
+        }
+
+        private static void Finalizer((Pawn, WorkTypeDef) __state)
+        {
+            manualWork = __state;
+        }
+    }
+
+    [HarmonyPatch(typeof(Pawn_WorkSettings), nameof(Pawn_WorkSettings.WorkIsActive))]
+    private static class ManualWorkAssignment
+    {
+        private static void Postfix(Pawn ___pawn, WorkTypeDef w, ref bool __result)
+        {
+            if (!__result && ___pawn == manualWork.pawn && w != null && w == manualWork.workType)
+                __result = !___pawn.WorkTypeIsDisabled(w);
+        }
+    }
+
     [HarmonyPatch(typeof(Targeter), nameof(Targeter.ProcessInputEvents))]
     private static class TargetingInput
     {

@@ -27,13 +27,21 @@ foreach (Type patch in mod.GetTypes())
     if (attribute.ConstructorArguments.Count == 3 && Equals(attribute.ConstructorArguments[2].Value, getterKind))
         name = "get_" + name;
     MethodInfo original = target.GetMethods(members).Single(method => method.Name == name);
-    MethodInfo hook = patch.GetMethods(members).Single(method => method.Name is "Prefix" or "Postfix");
+    var hooks = patch.GetMethods(members)
+        .Where(method => method.Name is "Prefix" or "Postfix" or "Finalizer").ToArray();
+    if (hooks.Length == 0)
+        throw new InvalidOperationException($"{patch.Name} has no validation hook.");
+
+    Type? state = hooks.SingleOrDefault(method => method.Name == "Prefix")?.GetParameters()
+        .SingleOrDefault(parameter => parameter.Name == "__state" && parameter.IsOut)?.ParameterType;
+    foreach (MethodInfo hook in hooks)
     foreach (ParameterInfo parameter in hook.GetParameters())
     {
         string key = parameter.Name!;
         Type? expected = key switch
         {
             "__result" => original.ReturnType,
+            "__state" => state,
             "__instance" when !original.IsStatic => target,
             _ when key.StartsWith("___") => target.GetField(key[3..], members)?.FieldType,
             _ => original.GetParameters().SingleOrDefault(argument => argument.Name == key)?.ParameterType
