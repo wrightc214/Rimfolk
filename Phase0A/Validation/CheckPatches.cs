@@ -50,4 +50,21 @@ if (count == 0)
     throw new InvalidOperationException("No Harmony patches were checked.");
 Console.WriteLine($"Verified {count} Harmony bindings against RimWorld reference metadata.");
 
+foreach (MethodInfo accessor in mod.GetTypes().SelectMany(type => type.GetMethods(members)))
+{
+    var attribute = accessor.GetCustomAttributesData()
+        .SingleOrDefault(attr => attr.AttributeType.FullName == "System.Runtime.CompilerServices.UnsafeAccessorAttribute");
+    if (attribute == null)
+        continue;
+
+    string targetName = (string)attribute.NamedArguments.Single(argument => argument.MemberName == "Name").TypedValue.Value!;
+    var signature = accessor.GetParameters().Select(parameter => parameter.ParameterType).ToArray();
+    Type owner = signature[0];
+    MethodInfo? target = owner.GetMethod(targetName, members, signature[1..]);
+    if (target == null || target.IsStatic || target.ReturnType != accessor.ReturnType)
+        throw new InvalidOperationException($"{accessor.Name} does not bind to {owner.FullName}.{targetName}");
+
+    Console.WriteLine($"Private API binding verified: {owner.FullName}.{targetName}");
+}
+
 static Type? ElementType(Type? type) => type?.IsByRef == true ? type.GetElementType() : type;

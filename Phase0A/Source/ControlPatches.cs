@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
@@ -14,8 +16,27 @@ internal static class ControlPatches
         tab == null || tab == MainButtonDefOf.Inspect || tab == MainButtonDefOf.Menu ||
         tab == MainButtonDefOf.World || tab == MainButtonDefOf.Factions;
 
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "GetGizmos")]
+    private static extern IEnumerable<Gizmo> GetDraftGizmos(Pawn_DraftController controller);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_SelPawnForGear")]
+    private static extern Pawn GearPawn(ITab_Pawn_Gear tab);
+
     private static bool CanControl(Pawn pawn) => PlayerCharacter.Current?.CanControl(pawn) == true;
     private static bool SoloPCSelected() => CanControl(Find.Selector.SingleSelectedThing as Pawn);
+    private static bool MayUseGear(ITab_Pawn_Gear tab) => SoloPCSelected() && CanControl(GearPawn(tab));
+
+    private static bool MayUseGearItem(ITab_Pawn_Gear tab, Thing item)
+    {
+        Pawn owner = GearPawn(tab);
+        if (!SoloPCSelected() || !CanControl(owner))
+            return false;
+
+        // A menu action can outlive the selection or the item's move to another holder.
+        IThingHolder holder = item?.ParentHolder;
+        return holder != null && (holder == owner.inventory || holder == owner.equipment || holder == owner.apparel);
+    }
+
     private static bool RightMouseClick =>
         Event.current is { button: 1, type: EventType.MouseDown or EventType.MouseUp };
 
@@ -71,13 +92,29 @@ internal static class ControlPatches
         }
     }
 
+    [HarmonyPatch(typeof(Pawn), nameof(Pawn.GetGizmos))]
+    private static class PawnCommands
+    {
+        private static bool Prefix(Pawn __instance, ref IEnumerable<Gizmo> __result)
+        {
+            if (!PlayerCharacter.Restricted)
+                return true;
+
+            // Only the vanilla draft controller supplies commands in locked play.
+            __result = SoloPCSelected() && CanControl(__instance) && __instance.drafter != null
+                ? GetDraftGizmos(__instance.drafter).OfType<Command_Toggle>()
+                : Array.Empty<Gizmo>();
+            return false;
+        }
+    }
+
     [HarmonyPatch(typeof(Pawn_DraftController), "GetGizmos")]
     private static class PawnDraftCommands
     {
         private static void Postfix(Pawn ___pawn, ref IEnumerable<Gizmo> __result)
         {
             if (PlayerCharacter.Restricted && (!SoloPCSelected() || !CanControl(___pawn)))
-                __result = System.Array.Empty<Gizmo>();
+                __result = Array.Empty<Gizmo>();
         }
     }
 
@@ -109,6 +146,32 @@ internal static class ControlPatches
 
             context = new FloatMenuContext(new List<Pawn>(), clickPos, Find.CurrentMap);
             __result = new List<FloatMenuOption>();
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(FloatMenuOptionProvider_Mechanitor), nameof(FloatMenuOptionProvider_Mechanitor.GetOptionsFor))]
+    private static class MechanitorContextOrders
+    {
+        private static bool Prefix(ref IEnumerable<FloatMenuOption> __result)
+        {
+            if (!PlayerCharacter.Restricted)
+                return true;
+
+            __result = Array.Empty<FloatMenuOption>();
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(FloatMenuOptionProvider_StartRitual), nameof(FloatMenuOptionProvider_StartRitual.GetOptionsFor))]
+    private static class RitualContextOrders
+    {
+        private static bool Prefix(ref IEnumerable<FloatMenuOption> __result)
+        {
+            if (!PlayerCharacter.Restricted)
+                return true;
+
+            __result = Array.Empty<FloatMenuOption>();
             return false;
         }
     }
@@ -156,28 +219,42 @@ internal static class ControlPatches
         private static void Postfix(ref IEnumerable<InspectTabBase> __result)
         {
             if (PlayerCharacter.Restricted)
-                __result = System.Array.Empty<InspectTabBase>();
+                __result = Array.Empty<InspectTabBase>();
         }
     }
 
     [HarmonyPatch(typeof(ITab_Pawn_Gear), "CanControl", MethodType.Getter)]
     private static class GearControl
     {
-        private static void Postfix(ref bool __result)
+        private static void Postfix(ITab_Pawn_Gear __instance, ref bool __result)
         {
-            if (PlayerCharacter.Restricted && !SoloPCSelected())
-                __result = false;
+            if (PlayerCharacter.Restricted && __result)
+                __result = MayUseGear(__instance);
         }
     }
 
     [HarmonyPatch(typeof(ITab_Pawn_Gear), "CanControlColonist", MethodType.Getter)]
     private static class GearColonistControl
     {
-        private static void Postfix(ref bool __result)
+        private static void Postfix(ITab_Pawn_Gear __instance, ref bool __result)
         {
-            if (PlayerCharacter.Restricted && !SoloPCSelected())
-                __result = false;
+            if (PlayerCharacter.Restricted && __result)
+                __result = MayUseGear(__instance);
         }
+    }
+
+    [HarmonyPatch(typeof(ITab_Pawn_Gear), "InterfaceDrop")]
+    private static class GearDrop
+    {
+        private static bool Prefix(ITab_Pawn_Gear __instance, Thing t) =>
+            !PlayerCharacter.Restricted || MayUseGearItem(__instance, t);
+    }
+
+    [HarmonyPatch(typeof(ITab_Pawn_Gear), "InterfaceIngest")]
+    private static class GearIngest
+    {
+        private static bool Prefix(ITab_Pawn_Gear __instance, Thing t) =>
+            !PlayerCharacter.Restricted || MayUseGearItem(__instance, t);
     }
 
     [HarmonyPatch(typeof(HealthCardUtility), nameof(HealthCardUtility.DrawPawnHealthCard))]

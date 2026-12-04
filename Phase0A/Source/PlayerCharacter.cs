@@ -1,7 +1,10 @@
+using System.Collections.Generic;
+using System.Linq;
 using HarmonyLib;
 using RimWorld;
 using UnityEngine;
 using Verse;
+using Verse.AI;
 
 namespace Rimfolk.Phase0A;
 
@@ -18,11 +21,12 @@ public sealed class PlayerCharacter : GameComponent
     private Pawn pawn;
     private bool designated;
     private bool developerOverride;
+    private HashSet<Window> windowsBeforeOverride;
 
     public PlayerCharacter(Game game) { }
 
     internal static PlayerCharacter Current => Verse.Current.Game?.GetComponent<PlayerCharacter>();
-    internal static bool Restricted => Current is { developerOverride: false };
+    internal static bool Restricted => Current is { } state && (!state.developerOverride || !Prefs.DevMode);
     internal bool CanControl(Pawn candidate) => candidate != null && candidate == pawn && Available(candidate);
 
     private static bool Available(Pawn candidate) =>
@@ -72,23 +76,60 @@ public sealed class PlayerCharacter : GameComponent
 
     private void SetOverride(bool enabled)
     {
-        developerOverride = enabled;
-        if (!enabled)
-            ClearManagementControls();
+        if (enabled)
+        {
+            windowsBeforeOverride = Find.WindowStack.Windows.ToHashSet();
+            developerOverride = true;
+            return;
+        }
+
+        developerOverride = false;
+        if (Find.WorldRoutePlanner is { Active: true } planner)
+            planner.Stop();
+
+        var stack = Find.WindowStack;
+        foreach (Window window in stack.Windows.ToArray())
+        {
+            if (window is FloatMenu || window.layer != WindowLayer.GameUI ||
+                !windowsBeforeOverride.Contains(window))
+                stack.TryRemove(window, false);
+        }
+
+        windowsBeforeOverride = null;
+        ClearManagementControls();
     }
 
     private void ClearManagementControls()
     {
         Find.DesignatorManager?.Deselect();
         Find.Targeter?.StopTargeting();
+        Find.WorldTargeter?.StopTargeting();
+        Find.Selector?.gotoController?.Deactivate();
+        Find.WorldInterface?.inspectPane?.CloseOpenTab();
+        (MainButtonDefOf.Inspect.TabWindow as MainTabWindow_Inspect)?.CloseOpenTab();
         if (!ControlPatches.AllowedMainTab(Find.MainTabsRoot?.OpenTab))
             Find.MainTabsRoot.SetCurrentTab(null, false);
 
-        // Restore ordinary idle behavior for any pawns left drafted during setup or override.
         foreach (Map map in Find.Maps)
-        foreach (Pawn other in map.mapPawns.FreeColonistsSpawned)
+        foreach (Pawn other in map.mapPawns.SpawnedPawnsInFaction(Faction.OfPlayer))
         {
-            if (other != pawn && other.Drafted)
+            if (other == pawn)
+                continue;
+
+            var jobs = other.jobs;
+            if (jobs != null)
+            {
+                var draftedOrders = jobs.jobQueue
+                    .Where(queued => queued.tag == JobTag.DraftedOrder)
+                    .Select(queued => queued.job)
+                    .ToHashSet();
+                jobs.jobQueue.RemoveAll(other, job => job.playerForced || draftedOrders.Contains(job));
+
+                if (jobs.curJob is { playerForced: true })
+                    jobs.EndCurrentJob(JobCondition.InterruptForced, startNewJob: false);
+            }
+
+            if (other.Drafted)
                 other.drafter.Drafted = false;
         }
     }
