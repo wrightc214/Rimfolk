@@ -207,7 +207,8 @@ internal static class ControlPatches
     {
         private static void Postfix(ref IEnumerable<InspectTabBase> __result)
         {
-            if (PlayerCharacter.Restricted)
+            // Vanilla returns null for selections without an inspect tab list.
+            if (PlayerCharacter.Restricted && __result != null)
                 __result = __result.Where(tab => tab is ITab_Pawn_Gear or ITab_Pawn_Health
                     or ITab_Pawn_Character or ITab_Pawn_Needs or ITab_Pawn_Social);
         }
