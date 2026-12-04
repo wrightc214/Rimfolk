@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using HarmonyLib;
 using RimWorld;
 using UnityEngine;
@@ -18,6 +19,8 @@ public sealed class Phase0AMod : Mod
 
 public sealed class PlayerCharacter : GameComponent
 {
+    private static readonly string BuildId = ReadBuildId();
+
     private Pawn pawn;
     private bool designated;
     private bool developerOverride;
@@ -29,9 +32,27 @@ public sealed class PlayerCharacter : GameComponent
     internal static bool Restricted => Current is { } state && (!state.developerOverride || !Prefs.DevMode);
     internal bool CanControl(Pawn candidate) => candidate != null && candidate == pawn && Available(candidate);
 
-    private static bool Available(Pawn candidate) =>
-        candidate is { Dead: false, Spawned: true, Downed: false, InMentalState: false, IsFreeColonist: true } &&
-        candidate.Map == Find.CurrentMap;
+    private static bool Available(Pawn candidate) => UnavailableReason(candidate) == null;
+
+    private static string UnavailableReason(Pawn candidate) => candidate switch
+    {
+        null => "Pawn unavailable",
+        { Dead: true } => "Dead",
+        { Spawned: false } => "Off map",
+        _ when candidate.Map != Find.CurrentMap => "On another map",
+        { IsFreeColonist: false } => "No longer a free colonist",
+        { Downed: true } => "Downed",
+        { InMentalState: true } => "Mental break",
+        _ => null
+    };
+
+    private static string ReadBuildId()
+    {
+        string version = typeof(Phase0AMod).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        string revision = version?.Split('+', 2).ElementAtOrDefault(1);
+        return revision?.Length >= 12 ? revision[..12] : "local build";
+    }
 
     public override void ExposeData()
     {
@@ -52,26 +73,64 @@ public sealed class PlayerCharacter : GameComponent
         if (Find.CurrentMap == null)
             return;
 
-        var panel = new Rect(UI.screenWidth - 242f, 106f, 230f, 84f);
-        Widgets.DrawMenuSection(panel);
-        string status = pawn != null ? $"PC: {pawn.LabelShortCap}" : "PC: unassigned";
-        if (designated && !Available(pawn))
-            status = pawn == null ? "PC: unavailable" : $"{status} (unavailable)";
-        Widgets.Label(new Rect(panel.x + 8f, panel.y + 4f, 214f, 27f), status);
-
+        bool devMode = Prefs.DevMode;
+        bool unlocked = developerOverride && devMode;
         var choice = Find.Selector.SingleSelectedThing as Pawn;
-        if ((!designated || developerOverride) && Available(choice) && choice != pawn &&
-            Widgets.ButtonText(new Rect(panel.x + 8f, panel.y + 30f, 214f, 22f), "Designate selected pawn"))
+        bool canDesignate = (!designated || unlocked) && Available(choice) && choice != pawn;
+        string reason = designated ? UnavailableReason(pawn) : null;
+        string status = pawn == null
+            ? designated ? "PC unavailable" : "PC unassigned"
+            : $"PC: {pawn.LabelShortCap}";
+        string help = null;
+        if (designated && (pawn == null || pawn.Dead))
+            help = unlocked
+                ? "Select a living colonist to designate."
+                : devMode ? "Unlock to designate a replacement." : "Enable Development Mode to replace the PC.";
+
+        const float width = 282f;
+        const float inset = 8f;
+        float textWidth = width - 2f * inset;
+        float statusHeight = Text.CalcHeight(status, textWidth);
+        float helpHeight = help == null ? 0f : Text.CalcHeight(help, textWidth);
+        float height = 2f * inset + statusHeight + 23f + (reason == null ? 0f : 23f) +
+            helpHeight + (canDesignate ? 26f : 0f) + (devMode ? 26f : 0f);
+        var panel = new Rect(UI.screenWidth - width - 12f, 106f, width, height);
+        Widgets.DrawMenuSection(panel);
+        float x = panel.x + inset;
+        float y = panel.y + inset;
+        Widgets.Label(new Rect(x, y, textWidth, statusHeight), status);
+        y += statusHeight;
+        Widgets.Label(new Rect(x, y, textWidth, 23f),
+            $"{(unlocked ? "Override active" : "Locked")} · Build {BuildId}");
+        y += 23f;
+
+        if (reason != null)
         {
-            pawn = choice;
-            designated = true;
-            if (!developerOverride)
-                ClearManagementControls();
+            Widgets.Label(new Rect(x, y, textWidth, 23f), reason);
+            y += 23f;
         }
 
-        if (Prefs.DevMode && Widgets.ButtonText(new Rect(panel.x + 8f, panel.y + 55f, 214f, 22f),
-                developerOverride ? "Dev override ON · re-lock" : "Dev override OFF · unlock"))
-            SetOverride(!developerOverride);
+        if (help != null)
+        {
+            Widgets.Label(new Rect(x, y, textWidth, helpHeight), help);
+            y += helpHeight;
+        }
+
+        if (canDesignate)
+        {
+            if (Widgets.ButtonText(new Rect(x, y, textWidth, 22f), "Designate selected pawn"))
+            {
+                pawn = choice;
+                designated = true;
+                if (!unlocked)
+                    ClearManagementControls();
+            }
+            y += 26f;
+        }
+
+        if (devMode && Widgets.ButtonText(new Rect(x, y, textWidth, 22f),
+                unlocked ? "Dev override ON · re-lock" : "Dev override OFF · unlock"))
+            SetOverride(!unlocked);
     }
 
     private void SetOverride(bool enabled)

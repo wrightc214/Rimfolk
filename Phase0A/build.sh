@@ -17,7 +17,7 @@ dotnet build Phase0A/Source/Rimfolk.Phase0A.csproj --configuration Release \
     "-p:RimfolkHarmonyPath=$scratch/0Harmony.dll" "-p:SourceRevisionId=$revision"
 dotnet run --file Phase0A/Validation/CheckPatches.cs -- \
     "${NUGET_PACKAGES:-$HOME/.nuget/packages}/krafs.rimworld.ref/1.7.5028/ref/net10.0" \
-    "$scratch/0Harmony.dll" "$PWD/Phase0A/Assemblies/Rimfolk.Phase0A.dll"
+    "$scratch/0Harmony.dll" "$PWD/Phase0A/Assemblies/Rimfolk.Phase0A.dll" "$revision"
 
 mod="$scratch/RimfolkPhase0A"
 mkdir -p "$mod/About" "$mod/Assemblies" "$output"

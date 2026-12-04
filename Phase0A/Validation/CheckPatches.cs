@@ -11,6 +11,13 @@ string[] paths = runtime.Concat(Directory.GetFiles(args[0], "*.dll")).Append(arg
 using var metadata = new MetadataLoadContext(new PathAssemblyResolver(paths), "System.Private.CoreLib");
 Assembly mod = metadata.LoadFromAssemblyPath(args[2]);
 Assembly harmony = metadata.LoadFromAssemblyPath(args[1]);
+string? informationalVersion = (string?)mod.GetCustomAttributesData()
+    .Single(attribute => attribute.AttributeType.FullName == "System.Reflection.AssemblyInformationalVersionAttribute")
+    .ConstructorArguments[0].Value;
+if (informationalVersion?.EndsWith("+" + args[3], StringComparison.Ordinal) != true)
+    throw new InvalidOperationException("The mod assembly build ID does not match the packaging commit.");
+Console.WriteLine($"Panel build ID verified: {args[3][..12]}");
+
 var getterKind = harmony.GetType("HarmonyLib.MethodType", throwOnError: true)!
     .GetField("Getter")!.GetRawConstantValue();
 
