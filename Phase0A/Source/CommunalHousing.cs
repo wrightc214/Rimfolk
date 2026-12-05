@@ -58,7 +58,8 @@ public sealed class CommunalHousing : MapComponent
         var beds = map.listerBuildings.allBuildingsColonist.OfType<Building_Bed>()
             .Where(existing => existing.def.building.bed_humanlike && !existing.ForPrisoners && !existing.Medical)
             .ToArray();
-        if (beds.Sum(existing => existing.SleepingSlotsCount) >= residents.Count ||
+        // A shared bed counts for both residents only when both are actually assigned.
+        if (beds.Sum(existing => System.Math.Max(1, existing.OwnersForReading.Count)) >= residents.Count ||
             plans.Any(thing => thing.def.entityDefToBuild is ThingDef { building.bed_humanlike: true }))
             return;
 
