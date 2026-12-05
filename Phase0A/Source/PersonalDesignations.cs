@@ -18,6 +18,8 @@ internal static class PersonalDesignations
 
     private static readonly ConditionalWeakTable<Designation, Ownership> Orders = new();
 
+    internal static bool IsPersonal(Designation designation) => Orders.TryGetValue(designation, out _);
+
     // Set only while dispatching a supported vanilla designator.
     [ThreadStatic]
     internal static Pawn IssuingPawn;
