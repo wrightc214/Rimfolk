@@ -5,7 +5,8 @@ Execution status is tracked in GitHub issues; this document describes direction.
 ## Phase 0 — Validate single-pawn gameplay (current priority)
 
 - [#16](https://github.com/wrightc214/Rimfolk/issues/16): disposable standalone control restriction prototype, installable build and technical verification.
-- [#17](https://github.com/wrightc214/Rimfolk/issues/17): exploratory playtest in an established vanilla-managed settlement; record proceed/iterate/stop decision.
+- Phase 0B: personal agency using communal resources (E1): personal construction, bills and designations, preserving vanilla communal work and PC autonomy. Technical investigation precedes implementation.
+- Phase 0C — [#17](https://github.com/wrightc214/Rimfolk/issues/17): exploratory playtest in an established vanilla-managed settlement; record proceed/iterate/stop decision.
 
 Defer substantial Observer and Core development until this gate passes. Existing Observer work is retained. Vanilla autonomy shortcomings are findings, not Phase 0 failures by themselves.
 
@@ -46,3 +47,6 @@ Use GitHub issues and PRs for implementation; record design changes in DECISIONS
 - [ ] Test module combinations and graceful degradation; keep Plot Armor development outside this roadmap, with optional integration only if justified.
 
 The production development sequence after Phase 0 is Observer → Core → Autonomy → Governance. Subsequent modules and interfaces remain provisional. A complete Rimfolk mod preset is not a separate mandatory Experience mod.
+
+## Economic progression (accepted direction)
+E1 personal orders with communal resources (Phase 0B); E2 two-entity ownership; E3 PC-community trade; E4 personal production and commerce; E5 wages, taxes, property and economic policies; E6 optional additional entities only if justified. E2–E5 are subsequent development, not Phase 0 requirements. Default community economy is collective, with individual NPC personalities and behavior.
