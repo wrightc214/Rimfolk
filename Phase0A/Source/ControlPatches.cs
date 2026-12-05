@@ -16,7 +16,8 @@ internal static class ControlPatches
         tab == null || tab == MainButtonDefOf.Inspect || tab == MainButtonDefOf.Menu ||
         tab == MainButtonDefOf.World || tab == MainButtonDefOf.Factions ||
         tab.tabWindowClass == typeof(MainTabWindow_Architect) ||
-        tab.tabWindowClass == typeof(MainTabWindow_Wildlife);
+        tab.tabWindowClass == typeof(MainTabWindow_Wildlife) ||
+        PersonalSettings.AllowsTab(tab.tabWindowClass);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "GetGizmos")]
     private static extern IEnumerable<Gizmo> GetDraftGizmos(Pawn_DraftController controller);

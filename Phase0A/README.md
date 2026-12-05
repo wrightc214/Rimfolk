@@ -71,6 +71,12 @@ The placed blueprint and resulting frame carry the same owner. A failed frame's 
 
 Test several personal blueprints with different materials beside a communal blueprint that uses the same material. Leave a loose item or plant under one plan. Keep the PC busy while a second builder or hauler works, then check that only the PC clears the personal site for construction and contributes to its material deliveries and frame. Repeat after save/load with a partially supplied frame. Try a failed construction, cancel an unfinished personal frame with materials in it, and drag Cancel across both personal and communal plans. Verify that the communal plan remains and can be built normally.
 
+## Phase 0B personal settings
+
+Work, Schedule, and Assign show the available PC's vanilla row. Work uses the colony's existing manual-priority mode. In Schedule, assign the PC to an existing allowed area. Assign lets the PC choose existing apparel, food, drug and reading policies and change other supported personal settings. Area definitions, shared policy definitions, and the colony-wide manual-priority switch remain editable in developer override. Research can be browsed in locked play while the existing projects progress normally.
+
+Test using two colonists with different schedules and policies. Edit the PC row and confirm the second colonist's work priorities, timetable, policies and allowed area are unchanged. Try the shared-policy and area management buttons, hotkeys, and shift-clicks on column headings. Try opening a policy menu before toggling developer override and confirm that relocking discards stale input. Inspect an active research project and verify that the PC can browse projects and that existing communal research continues. Actual RimSort and in-game verification are pending.
+
 ## Automated validation
 
 `Phase0A/build.sh` runs on Linux with .NET 10, Python 3, curl, zip and unzip. The GitHub Actions workflow uses the repository's Observer build and artifact pattern. It compiles with warnings treated as errors against Krafs RimWorld references **1.7.5028** and the checksum-pinned **1.7** assembly from Harmony mod **3.0.4.0**. The metadata test checks every declared Harmony target and hook parameter binding, plus the private draft and gear accessors. The ZIP test checks archive integrity, exact installable layout, dependencies, version, assembly presence and commit provenance. The archive contains only the prototype assembly, metadata, these instructions and build information.
