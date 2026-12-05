@@ -132,12 +132,14 @@ public sealed class CommunalHousing : MapComponent
         if (remaining <= 0)
             return;
 
-        foreach (IntVec3 cell in GenRadial.RadialCellsAround(cutters[0].Position, ForestryRadius, true))
+        var candidates = GenRadial.RadialCellsAround(cutters[0].Position, ForestryRadius, true)
+            .Where(cell => cell.InBounds(map) && !cell.Fogged(map) && map.zoneManager.ZoneAt(cell) is not Zone_Growing)
+            .Select(cell => cell.GetPlant(map))
+            .Where(tree => tree is { HarvestableNow: true } && tree.def.plant.IsTree)
+            .OrderByDescending(tree => tree.Growth >= 1f);
+        foreach (Plant tree in candidates)
         {
-            if (!cell.InBounds(map) || cell.Fogged(map) || map.zoneManager.ZoneAt(cell) is Zone_Growing)
-                continue;
-            if (cell.GetPlant(map) is not { HarvestableNow: true } tree ||
-                !tree.def.plant.IsTree || tree.def.plant.isStump || tree.def.plant.harvestedThingDef != wood ||
+            if (tree.def.plant.isStump || tree.def.plant.harvestedThingDef != wood ||
                 tree.def.plant.warnIfMarkedForCut || manager.HasMapDesignationOn(tree) ||
                 map.reservationManager.IsReserved(tree) ||
                 tree.TryGetComp(out CompPlantPreventCutting protection) && protection.PreventCutting)
