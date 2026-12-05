@@ -88,6 +88,17 @@ foreach (MethodInfo accessor in mod.GetTypes().SelectMany(type => type.GetMethod
     string targetName = (string)attribute.NamedArguments.Single(argument => argument.MemberName == "Name").TypedValue.Value!;
     var signature = accessor.GetParameters().Select(parameter => parameter.ParameterType).ToArray();
     Type owner = signature[0];
+    var kind = attribute.ConstructorArguments[0];
+    if (Equals(kind.Value, kind.ArgumentType.GetField("Field")!.GetRawConstantValue()))
+    {
+        FieldInfo? field = owner.GetField(targetName, members);
+        if (field == null || field.IsStatic || field.FieldType != accessor.ReturnType.GetElementType())
+            throw new InvalidOperationException($"{accessor.Name} does not bind to {owner.FullName}.{targetName}");
+
+        Console.WriteLine($"Private API binding verified: {owner.FullName}.{targetName}");
+        continue;
+    }
+
     MethodInfo? target = owner.GetMethod(targetName, members, signature[1..]);
     if (target == null || target.IsStatic || target.ReturnType != accessor.ReturnType)
         throw new InvalidOperationException($"{accessor.Name} does not bind to {owner.FullName}.{targetName}");
