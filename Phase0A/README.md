@@ -77,6 +77,16 @@ Work, Schedule, and Assign show the available PC's vanilla row. Work uses the co
 
 Test using two colonists with different schedules and policies. Edit the PC row and confirm the second colonist's work priorities, timetable, policies and allowed area are unchanged. Try the shared-policy and area management buttons, hotkeys, and shift-clicks on column headings. Try opening a policy menu before toggling developer override and confirm that relocking discards stale input. Inspect an active research project and verify that the PC can browse projects and that existing communal research continues. Actual RimSort and in-game verification are pending.
 
+## Autonomous housing experiment
+
+With the PC designated and control locked, the colony reviews ordinary bed capacity roughly once per in-game hour. If spawned free colonists outnumber ordinary bed slots, a non-PC builder is assigned Construction, and no ordinary bed is in progress, the colony looks for clear home-area tiles inside an existing indoor room with an ordinary bed.
+
+Before placing the bed, the colony budgets wood for outstanding blueprints and frames, refilling colony buildings that accept wood as fuel, one iteration of eligible wood-only ingredients on each worktable's first active production bill, and a spare bed's worth. When wood is short, the colony waits for enough reachable loose wood to be hauled or marks one nearby mature, reachable, unclaimed tree. It needs a non-PC plant cutter and hauler assigned in Work for that step. The forestry pattern was informed by the installed Colony Manager Redux documentation. Rimfolk derives the demand and search area and uses its own code and vanilla orders.
+
+This experiment adds beds to existing rooms. New rooms, room assignment, food policy, alternative building materials and a general economy forecast are outside its scope. The fuel and crafting allowance informs planning and does not reserve physical stacks.
+
+Test on a copy of a home-map colony save. Leave one fewer ordinary bed slot than residents, space beside an existing indoor bed, little stored wood, and mature trees nearby. Assign Construction, Plant Cut and Haul across non-PC colonists. Lock the prototype and watch for communal woodcutting, hauling, the colony's bed-planning message, then a non-PC builder supplying and completing the communal plan. Check that no additional bed is commissioned once capacity meets demand. Repeat with enough wood for the bed alone but a low campfire or an active wood-only recipe, and check that the planner waits for enough wood to cover those needs.
+
 ## Automated validation
 
 `Phase0A/build.sh` runs on Linux with .NET 10, Python 3, curl, zip and unzip. The GitHub Actions workflow uses the repository's Observer build and artifact pattern. It compiles with warnings treated as errors against Krafs RimWorld references **1.7.5028** and the checksum-pinned **1.7** assembly from Harmony mod **3.0.4.0**. The metadata test checks every declared Harmony target and hook parameter binding, plus the private draft and gear accessors. The ZIP test checks archive integrity, exact installable layout, dependencies, version, assembly presence and commit provenance. The archive contains only the prototype assembly, metadata, these instructions and build information.
