@@ -27,6 +27,30 @@ To update, close the game and move the old mod folder outside RimSort's scanned 
 - There is no new AI to replace player responsibilities. Set up work priorities, bills, schedules and policies before locking as needed. The project has no official Combat Extended support.
 - The panel uses a fixed position near the upper-right of the map UI. Verify it remains usable at the owner's resolution and UI scale.
 
+## Phase 0B worktable bill preview
+
+In locked play, select one colonist-owned worktable and open **Bills**. **Add bill** creates a personal production bill for the current PC. The vanilla bill controls handle quantities, ingredient filters, suspension, and deletion. The reorder arrows swap personal bills while keeping communal bills in their original slots. Communal rows show the recipe and repeat information without editing controls. Copy remains available on a personal row, and paste and worker reassignment are unavailable while locked.
+
+Worktable bills share the existing materials, reservations and work priorities. Medical operations and other non-worktable bill interfaces remain outside this change. The recipe picker omits the vanilla ideology-style variants and recipe preview cards. The installed package uses the existing Phase 0A package ID and save keys, so install it as a replacement using the upgrade steps above. Keep the original package and a pre-upgrade save together for rollback. A save written with personal orders requires the preview to preserve their ownership; do not use it for rollback.
+
+### Owner acceptance for the bill preview
+
+1. In a separate save, configure two colonists for the same work type and prepare materials and two worktables. Create a communal bill with developer override, then lock again. Confirm the communal row is visible and has no suspend, edit, delete or reorder action.
+2. Create at least two personal bills on one table. Edit quantity and ingredients, suspend and resume one, and reorder them around the communal bill. Verify that the communal row stays in its slot. Delete only a personal bill and confirm the communal bill remains.
+3. With the PC busy or downed, let another worker complete the communal bill and confirm they leave the personal bill pending. Recover the PC and let vanilla work complete a personal bill. Check shared ingredients, workstation reservations, and resumption of an interrupted unfinished product.
+4. Save and reload with both kinds of bill pending. Repeat the worker test. In a disposable save, kill the PC, save and reload, then use developer override to designate a replacement. Confirm that neither the replacement nor another worker takes the late PC's bill.
+5. Retest solo PC and mixed-selection drafting, right-click and hotkey orders, non-PC gear, health operations, world orders and blocked management tabs. Relock after using developer override and verify that stale menus do not grant control.
+
+### RimWorld 1.7.5028 API investigation
+
+The installed game's WorkGiver_DoBill checks Bill.PawnAllowedToStartAnew before it searches for ingredients or resumes unfinished work. Vanilla serializes Bill.PawnRestriction, but Bill.ValidateSettings clears it when the pawn dies, changes faction or is kidnapped. The preview serializes a separate personal marker and owner reference on the vanilla bill and checks them alongside vanilla eligibility. A missing reference leaves the bill pending. Existing unmarked bills keep their vanilla restrictions. Weak keys follow the lifetime of the bill, including deletion, and require no periodic sweep. The worktable, recipe, bill stack and reservation path remain vanilla. Full in-game validation is pending.
+
+Construction requires different hooks. Designator_Build can destroy frames, remove terrain and call GenSpawn.WipeExistingThings before placing a blueprint. Blueprint.TryReplaceWithSolidThing removes the blueprint and spawns a distinct frame or finished thing. The finish-frames WorkGiver can return an obstruction-clearing job before checking GenConstruct.CanConstruct. Material delivery can append other sites to the same haul job, and floor removal uses a cell target. A blueprint-only marker or a single CanConstruct patch would miss these paths. A candidate design needs guarded placement plus owner transfer across the transition and ownership checks on every delivery destination and construction-related job path. Applying a general reservation restriction to a cell or obstruction would also affect unrelated communal work.
+
+DesignationManager indexes vanilla orders by definition and by thing or cell. It rejects duplicate orders and can clear forbiddance when adding thing designations. Vanilla cancellation may remove several orders from one target or cancel an entire mine vein, so a generic Cancel action needs ownership-aware filtering. JobGiver_Work evaluates scanner eligibility while ranking targets. Rejecting only the final job can repeatedly select an inaccessible target and starve communal work. Target-specific scanner checks are a candidate for bulk orders, with explicit handling for targets shared by unrelated jobs. Wildlife toggles, PC-only Work, Schedule, Assign and area selection, and research inspection still need separate UI audits.
+
+The bill preview uses constant-time ownership lookups on bill eligibility and UI access. No in-game timing measurements have been taken.
+
 ## Automated validation
 
 `Phase0A/build.sh` runs on Linux with .NET 10, Python 3, curl, zip and unzip. The GitHub Actions workflow uses the repository's Observer build and artifact pattern. It compiles with warnings treated as errors against Krafs RimWorld references **1.7.5028** and the checksum-pinned **1.7** assembly from Harmony mod **3.0.4.0**. The metadata test checks every declared Harmony target and hook parameter binding, plus the private draft and gear accessors. The ZIP test checks archive integrity, exact installable layout, dependencies, version, assembly presence and commit provenance. The archive contains only the prototype assembly, metadata, these instructions and build information.
