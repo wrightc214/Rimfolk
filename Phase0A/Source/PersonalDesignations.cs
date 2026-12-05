@@ -24,6 +24,8 @@ internal static class PersonalDesignations
 
     internal static bool IsSupported(Designator designator)
     {
+        if (designator is Designator_Build build)
+            return PersonalConstruction.IsSupported(build);
         Type type = designator?.GetType();
         return type == typeof(Designator_Mine) || type == typeof(Designator_PlantsCut) ||
             type == typeof(Designator_PlantsHarvest) || type == typeof(Designator_PlantsHarvestWood) ||
@@ -190,7 +192,8 @@ internal static class PersonalDesignations
             if (!PlayerCharacter.Restricted)
                 return true;
             __result = c.InBounds(__instance.Map) &&
-                __instance.Map.designationManager.AllDesignationsAt(c).Any(CanCancel);
+                (__instance.Map.designationManager.AllDesignationsAt(c).Any(CanCancel) ||
+                    c.GetThingList(__instance.Map).Any(PersonalConstruction.CanCancel));
             return false;
         }
     }
@@ -207,6 +210,8 @@ internal static class PersonalDesignations
                 var map = __instance.Map;
                 foreach (Designation designation in map.designationManager.AllDesignationsAt(c).Where(CanCancel).ToArray())
                     Cancel(map.designationManager, designation);
+                foreach (Thing constructible in c.GetThingList(map).Where(PersonalConstruction.CanCancel).ToArray())
+                    constructible.Destroy(DestroyMode.Cancel);
             }
 
             return false;
