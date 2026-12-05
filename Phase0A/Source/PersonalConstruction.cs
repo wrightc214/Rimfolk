@@ -27,16 +27,27 @@ internal static class PersonalConstruction
     internal static bool IsSupported(Designator_Build designator) =>
         designator.GetType() == typeof(Designator_Build) &&
         designator.PlacingDef is ThingDef { category: ThingCategory.Building, blueprintDef: not null, frameDef: not null } def &&
-        def.PlaceWorkers.NullOrEmpty() && !def.building.isAttachment;
+        (def.PlaceWorkers.NullOrEmpty() || def.PlaceWorkers.All(worker =>
+            worker.GetType() == typeof(PlaceWorker_DoorLearnOpeningSpeed) ||
+            worker.GetType() == typeof(PlaceWorker_ShowFacilitiesConnections))) &&
+        !def.building.isAttachment;
 
     internal static bool CanCancel(Thing thing) =>
         Orders.TryGetValue(thing, out var order) && order.Owner != null &&
         order.Owner == PlayerCharacter.Current?.AvailablePawn;
 
     private static bool CanWork(Thing constructible, Pawn worker) =>
-        !Orders.TryGetValue(constructible, out var order) ||
+        constructible == null || !Orders.TryGetValue(constructible, out var order) ||
         (order.Owner == worker && PlayerCharacter.Current?.IsDesignatedPawn(worker) == true &&
             worker.IsFreeColonist && !worker.Dead && !worker.Downed && !worker.InMentalState);
+
+    private static bool CanDeliver(JobDriver_HaulToContainer driver)
+    {
+        Job job = driver.job;
+        Pawn worker = driver.pawn;
+        return CanWork(job.targetB.Thing, worker) && CanWork(job.targetC.Thing, worker) &&
+            (job.targetQueueB == null || job.targetQueueB.All(target => CanWork(target.Thing, worker)));
+    }
 
     private static void Transfer(Thing previous, Thing replacement)
     {
@@ -187,6 +198,25 @@ internal static class PersonalConstruction
             return CanWork(t, pawn) && primary?.Owner == nearby?.Owner &&
                 (primary == null) == (nearby == null);
         }
+    }
+
+    [HarmonyPatch(typeof(WorkGiver_ConstructDeliverResources), "ResourceDeliverJobFor")]
+    private static class DeliveryCandidate
+    {
+        private static bool Prefix(Pawn pawn, IConstructible c) => CanWork((Thing)c, pawn);
+    }
+
+    [HarmonyPatch(typeof(JobDriver_HaulToContainer), nameof(JobDriver_HaulToContainer.TryMakePreToilReservations))]
+    private static class DeliveryReservations
+    {
+        private static bool Prefix(JobDriver_HaulToContainer __instance) => CanDeliver(__instance);
+    }
+
+    [HarmonyPatch(typeof(JobDriver_HaulToContainer), "MakeNewToils")]
+    private static class ActiveDelivery
+    {
+        private static void Prefix(JobDriver_HaulToContainer __instance) =>
+            __instance.FailOn(() => !CanDeliver(__instance));
     }
 
     [HarmonyPatch(typeof(Blueprint), nameof(Blueprint.TryReplaceWithSolidThing))]
