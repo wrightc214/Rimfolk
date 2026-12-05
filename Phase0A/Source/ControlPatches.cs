@@ -262,7 +262,8 @@ internal static class ControlPatches
             // Vanilla returns null for selections without an inspect tab list.
             if (PlayerCharacter.Restricted && __result != null)
                 __result = __result.Where(tab => tab is ITab_Pawn_Gear or ITab_Pawn_Health
-                    or ITab_Pawn_Character or ITab_Pawn_Needs or ITab_Pawn_Social);
+                    or ITab_Pawn_Character or ITab_Pawn_Needs or ITab_Pawn_Social
+                    || tab is ITab_Bills && PersonalBills.SelectedWorktable != null);
         }
     }
 

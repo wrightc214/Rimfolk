@@ -30,6 +30,8 @@ public sealed class PlayerCharacter : GameComponent
 
     internal static PlayerCharacter Current => Verse.Current.Game?.GetComponent<PlayerCharacter>();
     internal static bool Restricted => Current is { } state && (!state.developerOverride || !Prefs.DevMode);
+    internal Pawn AvailablePawn => Available(pawn) ? pawn : null;
+    internal bool IsDesignatedPawn(Pawn candidate) => candidate != null && candidate == pawn;
     internal bool CanControl(Pawn candidate) => candidate != null && candidate == pawn && Available(candidate);
 
     private static bool Available(Pawn candidate) => UnavailableReason(candidate) == null;

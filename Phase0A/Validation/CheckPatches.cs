@@ -22,6 +22,15 @@ var getterKind = harmony.GetType("HarmonyLib.MethodType", throwOnError: true)!
     .GetField("Getter")!.GetRawConstantValue();
 
 int count = 0;
+var phase0AControls = new HashSet<string>
+{
+    "ButtonVisibility", "ButtonActivation", "MainTab", "DesignatorSelection", "DesignatorInput",
+    "SelectedObjectCommands", "PawnCommands", "PawnDraftCommands", "DesignatorCommands",
+    "MapOrders", "ContextOrders", "MechanitorContextOrders", "RitualContextOrders",
+    "ManualWorkPriority", "ManualWorkAssignment", "AutonomousWorkCache", "TargetingInput",
+    "TargetedOrders", "WorldOrders", "InspectionTabs", "WorldInspectionTabs", "GearControl",
+    "GearColonistControl", "GearDrop", "GearIngest", "HealthOperations"
+};
 foreach (Type patch in mod.GetTypes())
 {
     var attribute = patch.GetCustomAttributesData()
@@ -58,9 +67,13 @@ foreach (Type patch in mod.GetTypes())
     }
 
     Console.WriteLine($"Binding verified: {target.FullName}.{name}");
+    if (patch.DeclaringType?.FullName == "Rimfolk.Phase0A.ControlPatches")
+        phase0AControls.Remove(patch.Name);
     count++;
 }
 
+if (phase0AControls.Count != 0)
+    throw new InvalidOperationException($"Phase 0A control hooks missing: {string.Join(", ", phase0AControls)}");
 if (count == 0)
     throw new InvalidOperationException("No Harmony patches were checked.");
 Console.WriteLine($"Verified {count} Harmony bindings against RimWorld reference metadata.");
