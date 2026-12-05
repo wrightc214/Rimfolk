@@ -14,7 +14,9 @@ internal static class ControlPatches
 {
     internal static bool AllowedMainTab(MainButtonDef tab) =>
         tab == null || tab == MainButtonDefOf.Inspect || tab == MainButtonDefOf.Menu ||
-        tab == MainButtonDefOf.World || tab == MainButtonDefOf.Factions;
+        tab == MainButtonDefOf.World || tab == MainButtonDefOf.Factions ||
+        tab.tabWindowClass == typeof(MainTabWindow_Architect) ||
+        tab.tabWindowClass == typeof(MainTabWindow_Wildlife);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "GetGizmos")]
     private static extern IEnumerable<Gizmo> GetDraftGizmos(Pawn_DraftController controller);
@@ -66,13 +68,30 @@ internal static class ControlPatches
     [HarmonyPatch(typeof(DesignatorManager), nameof(DesignatorManager.Select))]
     private static class DesignatorSelection
     {
-        private static bool Prefix() => !PlayerCharacter.Restricted;
+        private static bool Prefix(Designator des) =>
+            !PlayerCharacter.Restricted || PersonalDesignations.CanSelect(des);
     }
 
     [HarmonyPatch(typeof(DesignatorManager), nameof(DesignatorManager.ProcessInputEvents))]
     private static class DesignatorInput
     {
-        private static bool Prefix() => !PlayerCharacter.Restricted;
+        private static bool Prefix(DesignatorManager __instance, out Pawn __state)
+        {
+            __state = PersonalDesignations.IssuingPawn;
+            if (!PlayerCharacter.Restricted)
+                return true;
+            if (!PersonalDesignations.CanSelect(__instance.SelectedDesignator))
+            {
+                if (__instance.SelectedDesignator != null)
+                    __instance.Deselect();
+                return false;
+            }
+
+            PersonalDesignations.IssuingPawn = PlayerCharacter.Current.AvailablePawn;
+            return true;
+        }
+
+        private static void Finalizer(Pawn __state) => PersonalDesignations.IssuingPawn = __state;
     }
 
     [HarmonyPatch(typeof(GizmoGridDrawer), nameof(GizmoGridDrawer.DrawGizmoGridFor))]
@@ -124,7 +143,8 @@ internal static class ControlPatches
         private static void Prefix(ref IEnumerable<Gizmo> gizmos)
         {
             if (PlayerCharacter.Restricted)
-                gizmos = gizmos.Where(gizmo => gizmo is not Designator);
+                gizmos = gizmos.Where(gizmo => gizmo is not Designator designator ||
+                    PersonalDesignations.IsSupported(designator));
         }
     }
 
