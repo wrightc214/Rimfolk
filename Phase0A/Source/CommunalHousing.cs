@@ -10,14 +10,12 @@ public sealed class CommunalHousing : MapComponent
     private const int ReviewInterval = 2500;
     private const float ForestryRadius = 24f;
     private int nextReviewTick;
-    private Plant pendingTree;
 
     public CommunalHousing(Map map) : base(map) { }
 
     public override void ExposeData()
     {
         Scribe_Values.Look(ref nextReviewTick, "rimfolkNextHousingReview");
-        Scribe_References.Look(ref pendingTree, "rimfolkHousingTree");
     }
 
     public override void MapComponentTick()
@@ -32,39 +30,43 @@ public sealed class CommunalHousing : MapComponent
             return;
 
         var residents = map.mapPawns.FreeColonistsSpawned;
-        if (residents.Count < 2 || !residents.Any(pawn =>
-                !player.IsDesignatedPawn(pawn) && !pawn.Downed && !pawn.InMentalState &&
-                !pawn.WorkTypeIsDisabled(WorkTypeDefOf.Construction) &&
-                pawn.workSettings?.WorkIsActive(WorkTypeDefOf.Construction) == true))
-            return;
-
-        ThingDef bed = ThingDefOf.Bed;
-        int capacity = map.listerBuildings.allBuildingsColonist.OfType<Building_Bed>()
-            .Where(existing => existing.def.building.bed_humanlike && !existing.ForPrisoners && !existing.Medical)
-            .Sum(existing => existing.SleepingSlotsCount);
-        if (capacity >= residents.Count)
+        if (residents.Count < 2)
             return;
 
         var material = ThingDefOf.WoodLog;
+        ThingDef bed = ThingDefOf.Bed;
+        int cost = bed.CostListAdjusted(material).Where(ingredient => ingredient.thingDef == material)
+            .Sum(ingredient => ingredient.count);
         var plans = map.listerThings.ThingsInGroup(ThingRequestGroup.Blueprint)
             .Concat(map.listerThings.ThingsInGroup(ThingRequestGroup.BuildingFrame))
             .Where(thing => thing.Faction == Faction.OfPlayer).ToArray();
-        // Let vanilla finish any ordinary bed already in progress before commissioning another.
-        if (plans.Any(thing => thing.def.entityDefToBuild is ThingDef { building.bed_humanlike: true }))
-            return;
-
+        var (fuelDemand, craftingReserve) = OperatingWoodNeeds(material);
         int committedWood = plans.OfType<IConstructible>().Sum(plan => plan.ThingCountNeeded(material));
-        int cost = bed.CostListAdjusted(material).Where(ingredient => ingredient.thingDef == material)
-            .Sum(ingredient => ingredient.count);
-        if (cost == 0)
-            return;
-        int woodShortfall = cost * 2 + committedWood + OperatingWoodReserve(material) -
-            map.resourceCounter.GetCount(material);
+        int available = map.resourceCounter.GetCount(material) - committedWood - fuelDemand;
+        int reservePerResident = Faction.OfPlayer.def.techLevel < TechLevel.Industrial ? 15 : 10;
+        int minimum = residents.Count * reservePerResident + craftingReserve;
+        int maximum = minimum + System.Math.Max(cost, (minimum + 1) / 2);
+        var workers = residents.Where(pawn => !player.IsDesignatedPawn(pawn) &&
+            !pawn.Downed && !pawn.InMentalState).ToArray();
+        if (available < minimum)
+            QueueWoodHarvest(material, maximum - available, workers);
 
-        foreach (var existing in map.listerBuildings.allBuildingsColonist.OfType<Building_Bed>())
+        if (!workers.Any(pawn => !pawn.WorkTypeIsDisabled(WorkTypeDefOf.Construction) &&
+                pawn.workSettings?.WorkIsActive(WorkTypeDefOf.Construction) == true))
+            return;
+
+        var beds = map.listerBuildings.allBuildingsColonist.OfType<Building_Bed>()
+            .Where(existing => existing.def.building.bed_humanlike && !existing.ForPrisoners && !existing.Medical)
+            .ToArray();
+        if (beds.Sum(existing => existing.SleepingSlotsCount) >= residents.Count ||
+            plans.Any(thing => thing.def.entityDefToBuild is ThingDef { building.bed_humanlike: true }))
+            return;
+
+        if (cost == 0 || available - cost < minimum)
+            return;
+
+        foreach (var existing in beds)
         {
-            if (!existing.def.building.bed_humanlike || existing.ForPrisoners || existing.Medical)
-                continue;
             Room room = existing.GetRoom();
             if (room == null || room.PsychologicallyOutdoors)
                 continue;
@@ -74,12 +76,6 @@ public sealed class CommunalHousing : MapComponent
                 if (!CanPlaceBed(cell, existing.Rotation, room, bed, material))
                     continue;
 
-                if (woodShortfall > 0)
-                {
-                    QueueWoodHarvest(cell, material, woodShortfall, player);
-                    return;
-                }
-
                 GenConstruct.PlaceBlueprintForBuild(bed, cell, map, existing.Rotation, Faction.OfPlayer, material);
                 Messages.Message("The colony planned another bed.", new TargetInfo(cell, map),
                     MessageTypeDefOf.NeutralEvent, historical: false);
@@ -88,14 +84,15 @@ public sealed class CommunalHousing : MapComponent
         }
     }
 
-    private int OperatingWoodReserve(ThingDef wood)
+    private (int fuelDemand, int craftingReserve) OperatingWoodNeeds(ThingDef wood)
     {
-        int required = 0;
+        int fuelDemand = 0;
+        int craftingReserve = 0;
         foreach (Building building in map.listerBuildings.allBuildingsColonist)
         {
             var fuel = building.TryGetComp<CompRefuelable>();
             if (fuel != null && fuel.Props.fuelFilter.Allows(wood))
-                required += fuel.GetFuelCountToFullyRefuel();
+                fuelDemand += fuel.GetFuelCountToFullyRefuel();
 
             if (building is not Building_WorkTable table ||
                 table.billStack.FirstShouldDoNow is not Bill_Production bill)
@@ -104,21 +101,15 @@ public sealed class CommunalHousing : MapComponent
             {
                 if (ingredient.filter.AllowedThingDefs.All(def => def == wood) &&
                     ingredient.filter.Allows(wood) && bill.IsFixedOrAllowedIngredient(wood))
-                    required += UnityEngine.Mathf.CeilToInt(ingredient.GetBaseCount());
+                    craftingReserve += UnityEngine.Mathf.CeilToInt(ingredient.GetBaseCount());
             }
         }
-        return required;
+        return (fuelDemand, craftingReserve);
     }
 
-    private void QueueWoodHarvest(IntVec3 site, ThingDef wood, int shortfall, PlayerCharacter player)
+    private void QueueWoodHarvest(ThingDef wood, int shortfall, Pawn[] workers)
     {
         var manager = map.designationManager;
-        if (pendingTree is { Spawned: true } && manager.DesignationOn(pendingTree, DesignationDefOf.HarvestPlant) != null)
-            return;
-        pendingTree = null;
-
-        var workers = map.mapPawns.FreeColonistsSpawned.Where(pawn =>
-            !player.IsDesignatedPawn(pawn) && !pawn.Downed && !pawn.InMentalState).ToArray();
         var haulers = workers.Where(pawn => pawn.workSettings?.WorkIsActive(WorkTypeDefOf.Hauling) == true).ToArray();
         if (haulers.Length == 0)
             return;
@@ -127,14 +118,21 @@ public sealed class CommunalHousing : MapComponent
             .Where(stack => stack.Spawned && !stack.IsInValidStorage() && haulers.Any(hauler =>
                 !stack.IsForbidden(hauler) && hauler.CanReach(stack, PathEndMode.ClosestTouch, Danger.Some)))
             .Sum(stack => stack.stackCount);
-        if (woodAwaitingStorage >= shortfall)
-            return;
-
         var cutters = workers.Where(pawn => pawn.workSettings?.WorkIsActive(WorkTypeDefOf.PlantCutting) == true).ToArray();
         if (cutters.Length == 0)
             return;
 
-        foreach (IntVec3 cell in GenRadial.RadialCellsAround(site, ForestryRadius, true))
+        int expectedWood = manager.SpawnedDesignationsOfDef(DesignationDefOf.HarvestPlant)
+            .Concat(manager.SpawnedDesignationsOfDef(DesignationDefOf.CutPlant))
+            .Where(order => !PersonalDesignations.IsPersonal(order))
+            .Select(order => order.target.Thing).OfType<Plant>().Distinct()
+            .Where(tree => tree.HarvestableNow && tree.def.plant.harvestedThingDef == wood)
+            .Sum(tree => tree.YieldNow());
+        int remaining = shortfall - woodAwaitingStorage - expectedWood;
+        if (remaining <= 0)
+            return;
+
+        foreach (IntVec3 cell in GenRadial.RadialCellsAround(cutters[0].Position, ForestryRadius, true))
         {
             if (!cell.InBounds(map) || cell.Fogged(map) || map.zoneManager.ZoneAt(cell) is Zone_Growing)
                 continue;
@@ -150,8 +148,9 @@ public sealed class CommunalHousing : MapComponent
                 continue;
 
             manager.AddDesignation(new Designation(tree, DesignationDefOf.HarvestPlant));
-            pendingTree = tree;
-            return;
+            remaining -= tree.YieldNow();
+            if (remaining <= 0)
+                return;
         }
     }
 
