@@ -51,6 +51,16 @@ DesignationManager indexes vanilla orders by definition and by thing or cell. It
 
 The bill preview uses constant-time ownership lookups on bill eligibility and UI access. No in-game timing measurements have been taken.
 
+## Phase 0B personal work designations
+
+With a PC designated and control locked, use **Architect → Orders** to drag Mine, Harvest Wood, Cut Plants, Harvest, Hunt, Smooth Surface or Deconstruct over several targets. Use **Cancel** over the personal orders you want to remove. The Wildlife hunt column also creates and cancels personal hunt orders. Other Wildlife toggles are disabled while locked.
+
+These tools leave existing designations alone. Placement skips conflicting or reserved targets, forbidden items, plants in communal growing zones, and deconstruction targets that vanilla would destroy immediately. The vanilla designation icons are shared by both types of work. Cancel's valid drag targets are personal to the current PC. The right-click bulk menu is disabled because vanilla executes its actions outside the scoped drag handler. Mine Vein, Haul, blueprint placement, and communal zone or animal editing are unavailable in this preview.
+
+Personal designations store their owner alongside the vanilla designation. Vanilla removes completed targets and their designation records. Eligibility checks run on the corresponding WorkGivers before selecting or issuing jobs. Each check uses existing cell or thing indexes and a weak ownership lookup. Placement checks reservations only for the cells or things the player designates. Other jobs that independently change a shared world target can still make an order obsolete, such as a fire destroying marked vegetation or an animal dying naturally.
+
+Test with a copied save and at least two colonists with overlapping work priorities. Mark several targets through the drag tools and leave several communal orders of the same kinds. Confirm NPCs perform the communal orders while personal work is pending and the PC can finish both kinds. Save, reload, recover the PC from downing and separately try a replacement after death. Check that ownership persists, and that neither Cancel nor the Wildlife list removes a communal order. Try conflicting targets, a reserved target, a communal blueprint under Cancel, and unsupported commands from Architect search or hotkeys. Check what happens when you cancel a personal job already in progress. Actual gameplay and the UI have yet to be verified in RimWorld.
+
 ## Automated validation
 
 `Phase0A/build.sh` runs on Linux with .NET 10, Python 3, curl, zip and unzip. The GitHub Actions workflow uses the repository's Observer build and artifact pattern. It compiles with warnings treated as errors against Krafs RimWorld references **1.7.5028** and the checksum-pinned **1.7** assembly from Harmony mod **3.0.4.0**. The metadata test checks every declared Harmony target and hook parameter binding, plus the private draft and gear accessors. The ZIP test checks archive integrity, exact installable layout, dependencies, version, assembly presence and commit provenance. The archive contains only the prototype assembly, metadata, these instructions and build information.
